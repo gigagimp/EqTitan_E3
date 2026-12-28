@@ -1,0 +1,47 @@
+| Usage: /mac forage "Exact Item Name"
+#turbo 20
+
+Sub Main(string wantedItem)
+    /if (!${Defined[wantedItem]}) {
+        /echo Usage: /mac forage "Exact Item Name"
+        /return
+    }
+
+    /declare startZone int local ${Zone.ID}
+    /declare bagAttempt int local
+    /echo Foraging for ${wantedItem} in ${Zone.Name}.
+
+    :forageLoop
+    /if (${Zone.ID} != ${startZone}) {
+        /echo Foraging stopped because the zone changed.
+        /return
+    }
+    /if (${FindItem[=${wantedItem}].ID}) {
+        /echo Found ${wantedItem} in inventory. Foraging complete.
+        /return
+    }
+    /if (${Cursor.ID}) {
+        /echo Foraging stopped. Clear the cursor before restarting.
+        /return
+    }
+
+    /if (${Me.AbilityReady[Forage]} && ${Me.Standing} && !${Me.Moving} && !${Me.CombatState.Equal[COMBAT]}) {
+        /doability Forage
+        /delay 2s ${Cursor.ID}
+
+        | A successful forage can put more than one item on the cursor.
+        /for bagAttempt 1 to 4
+            /if (${Cursor.ID}) {
+                /autoinventory
+                /delay 1s !${Cursor.ID}
+            }
+        /next bagAttempt
+
+        /if (${Cursor.ID}) {
+            /echo Foraging stopped because ${Cursor.Name} could not be put away. Check your bag space.
+            /return
+        }
+    }
+    /delay 1s
+    /goto :forageLoop
+/return

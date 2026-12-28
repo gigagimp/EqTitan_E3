@@ -1,0 +1,72 @@
+
+#Turbo 20
+
+
+Sub Main
+	/call CreateList
+	
+	:find
+		/target id ${Spawn[npc alert 1].ID}
+		/delay 5
+		/if (${Target.ID}) /goto :kill 
+		/goto :find
+	
+	:kill
+		| run to the damn mob and kill it
+		/if (!${Target.ID}) /goto :find 
+		/goto :kill
+/return
+
+Sub CreateList
+		/alert clear 1
+		|--Hunter Cycle--|
+		/squelch /alert add 2 "froglok hunter"
+		/squelch /alert add 2 "Oracle Froskil"
+		/squelch /alert add 2 "Harbinger Josk"
+		/squelch /alert add 2 "Knight Dragol"
+		/squelch /alert add 2 "Vessel Fryn"
+		/squelch /alert add 2 "Keeper Sepsis"
+		/squelch /alert add 2 "Ebon lotus"
+		/squelch /alert add 2 "Ffroaak"
+		/squelch /alert add 2 "Dreadlord Dekir"
+		/squelch /alert add 2 "Partisan Yinlen"
+		/squelch /alert add 2 "Doom"
+		/squelch /alert add 2 "Throkkok"
+		/squelch /alert add 2 "Hierophant Ixyl"
+		/squelch /alert add 2 "Master Fasliw"
+		/squelch /alert add 2 "Sigra"
+
+		|-- Forager Cycle--|
+		/squelch /alert add 2 "froglok forager"
+		/squelch /alert add 2 "Champion Thenrin"
+		/squelch /alert add 2 "Commander Sils"
+		/squelch /alert add 2 "Titail Sinok"
+		/squelch /alert add 2 "Bloodeye"
+		/squelch /alert add 2 "Dreadlord Fanrik"
+		/squelch /alert add 2 "Hangman"
+		/squelch /alert add 2 "Dragontail"
+		/squelch /alert add 2 "Squire Glik"
+		/squelch /alert add 2 "Klok Denris"
+		/squelch /alert add 2 "Crusader Zoglic"
+		/squelch /alert add 2 "Harbinger Dronik"
+		/squelch /alert add 2 "Keeper Lasnik"
+		/squelch /alert add 2 "Silvermane"
+		/squelch /alert add 2 "Thruke"
+		/squelch /alert add 2 "Flayhte"
+		/squelch /alert add 2 "Champion Arlek"
+		/squelch /alert add 2 "froglok_hunter"
+		/squelch /alert add 2 "Oracle Froskil"
+		/squelch /alert add 2 "Harbinger Josk"
+		/squelch /alert add 2 "Knight Dragol"
+		/squelch /alert add 2 "Vessel Fryn"
+		/squelch /alert add 2 "Keeper Sepsis"
+		/squelch /alert add 2 "Ebon lotus"
+		/squelch /alert add 2 "Ffroaak"
+		/squelch /alert add 2 "Dreadlord Dekir"
+		/squelch /alert add 2 "Partisan Yinlen"
+		/squelch /alert add 2 "Doom"
+		/squelch /alert add 2 "Throkkok"
+		/squelch /alert add 2 "Hierophant Ixyl"
+		/squelch /alert add 2 "Master Fasliw"
+		/squelch /alert add 2 "Sigra"
+/return

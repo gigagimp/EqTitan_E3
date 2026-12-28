@@ -1,0 +1,42 @@
+| Stand at the guard camp. Use Auto Hater for your first two Extended Target slots.
+Sub Main
+    /declare slot int local
+    /declare attackerID int local
+    /if (!${Zone.ShortName.Equal[paineel]}) {
+        /echo Run this macro in Paineel.
+        /return
+    }
+
+    /attack off
+    /echo Waiting for aggro in Paineel.
+
+    :WaitForAggro
+    /if (!${Zone.ShortName.Equal[paineel]} || ${Me.PctHPs}<=0) {
+        /attack off
+        /return
+    }
+
+    /varset attackerID 0
+    /for slot 1 to 2
+        /if (!${attackerID} && ${Me.XTarget[${slot}].ID} && ${Me.XTarget[${slot}].TargetType.Equal[Auto Hater]}) {
+            /if (${Spawn[id ${Me.XTarget[${slot}].ID}].Type.Equal[NPC]}) /varset attackerID ${Me.XTarget[${slot}].ID}
+        }
+    /next slot
+
+    /if (${attackerID}) {
+        /if (${Target.ID}!=${attackerID}) {
+            /attack off
+            /squelch /target id ${attackerID}
+            /delay 5 ${Target.ID}==${attackerID}
+        }
+        /if (${Target.ID}==${attackerID} && ${Target.Type.Equal[NPC]} && !${Me.Combat}) {
+            /face fast
+            /attack on
+        }
+    } else /if (${Me.Combat}) {
+        /attack off
+    }
+
+    /delay 5
+    /goto :WaitForAggro
+/return

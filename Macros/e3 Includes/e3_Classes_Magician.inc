@@ -53,7 +53,7 @@ sub event_petWeapons(line, ChatSender)
     }
 
     /if (${Math.Distance[${originalLoc}]}>20) /call MoveToLoc ${originalLoc} 50 20
-    /if (${c_eventArgChatSender.NotEqual[${Me}]}) /tell ${c_eventArgChatSender} Finished arming pets
+    /if (${c_eventArgChatSender.NotEqual[${Me}]}) /tell ${c_eventArgChatSender} Pet equipment run ended; check equipment messages for results.
     /varset Following ${wasFollowing}
   }
   |/varset Debug_MAG FALSE
@@ -64,18 +64,41 @@ SUB give_PetsWeapons(autoWeap)
   /declare p int local
   /declare w int local
   /declare allWeapSuccess bool local
-  /declare retryWeapTimer timer local 10s
+  /declare retryWeapTimer timer local 0
+  /declare completedPets int local 0
+  /declare failedPets int local 0
+  /declare petLabel string local
   /declare DebugPetWeapons bool local false
 
+  /call petWeapons_Cleanup
+  /if (!${Bool[${Macro.Return}]}) /return
   /for p 1 to ${petIDArray.Size}
-    |/echo ${p}-${petIDArray[${p}]}-${Spawn[id ${petIDArray[${p}]}].Name}-${Spawn[id ${petIDArray[${p}]}].Master}
-    /if (${SpawnCount[id ${petIDArray[${p}]}]}) {
-      /varset allWeapSuccess TRUE
-      /if (${Spawn[id ${petIDArray[${p}]}].Master.CleanName.NotEqual[${Me}]}) /tell ${Spawn[id ${petIDArray[${p}]}].Master} Incoming pet weapons, hold still!
-      /call TrueTarget ${petIDArray[${p}]}
-      /if (${Target.ID} && ${Target.Distance}>19) /call MoveToLoc ${Target.Y} ${Target.X} 50 15
-        /for w 1 to ${petItems2D.Size[1]}
-          :SummonWeap_Loop
+    /varset allWeapSuccess FALSE
+    /varset petLabel pet ID ${petIDArray[${p}]}
+    /if (!${SpawnCount[id ${petIDArray[${p}]}]}) {
+      /echo Pet equipment: skipping ${petLabel}; pet is no longer present.
+      /goto :PetWeapons_PetDone
+    }
+    /varset petLabel ${Spawn[id ${petIDArray[${p}]}].CleanName}
+    /if (${Spawn[id ${petIDArray[${p}]}].Master.CleanName.NotEqual[${Me}]}) /tell ${Spawn[id ${petIDArray[${p}]}].Master} Incoming pet weapons, hold still!
+    /call TrueTarget ${petIDArray[${p}]}
+    /if (${Target.ID} != ${petIDArray[${p}]}) {
+      /echo Pet equipment: skipping ${petLabel}; could not target pet.
+      /goto :PetWeapons_PetDone
+    }
+    /if (${Target.Distance}>19) /call MoveToLoc ${Target.Y} ${Target.X} 50 15
+    /if (${Target.ID} != ${petIDArray[${p}]} || !${SpawnCount[id ${petIDArray[${p}]}]} || ${Target.Distance}>19 || !${Target.LineOfSight}) {
+      /echo Pet equipment: skipping ${petLabel}; pet is out of reach or blocked.
+      /goto :PetWeapons_PetDone
+    }
+    /varset allWeapSuccess TRUE
+    /echo Pet equipment: arming ${petLabel}.
+    /for w 1 to ${petItems2D.Size[1]}
+      /call petWeapons_Cleanup
+      /if (!${Bool[${Macro.Return}]}) /return
+      | Each item gets its own summon budget; trade stages have separate timers.
+      /varset retryWeapTimer 30s
+      :SummonWeap_Loop
           /if (${petItems2D[${w},${iCastName}].Equal["Blazing Stone of Demise"]} && ${FindItemCount[=Summoned: Burning Shank]}) {
             /call SwapItem "Summoned: Burning Shank" "Cursor"
           } else /if (${Bool[${FindItem[=${petItems2D[${w},${iCastName}]}]}]} && ${Bool[${FindItem[=${petItems2D[${w},${iCastName}]}].NoRent}]}) {
@@ -108,43 +131,98 @@ SUB give_PetsWeapons(autoWeap)
               }
             }
           }
-          /if (!${Cursor.ID}) {
-            /if (${retryWeapTimer}) {
-              /goto :SummonWeap_Loop
-            } else {
-              /varset allWeapSuccess FALSE
-            }
-          } else /if (${Cursor.ID}) {
-            /call TrueTarget ${petIDArray[${p}]}
-            :OpenTrade_Loop
-            /click left target
-            /delay 1s ${Window[GiveWnd].Open}
-            /if (!${Window[GiveWnd].Open}) {
-              /if (${retryWeapTimer} && ${Cursor.ID}) {
-                /goto :OpenTrade_Loop
-              } else {
-                /echo Failed to open trade with ${Target.CleanName}.
-              }
-            } else {
-              :WaitAccept_Loop
-              /notify GiveWnd GVW_Give_Button LeftMouseUp
-              /delay 1s !${Window[GiveWnd].Open}
-              /if (${Window[GiveWnd].Open}) {
-                /if (${retryWeapTimer}) {
-                  /goto :WaitAccept_Loop
-                } else {
-                  /echo Failed to open trade with ${Target.CleanName}.
-                }
-              }
-            }
-          }
-        /next w
-      /if (${autoWeap} && ${allWeapSuccess}) {
-        /call WriteToIni "${MacroData_Ini},${Me.CleanName}-${MacroQuest.Server},Auto-Pet Weapons-${Spawn[id ${petIDArray[${p}]}].Master}" "${Spawn[id ${petIDArray[${p}]}].CleanName}" 1
+      /if (!${Cursor.ID}) {
+        /if (${retryWeapTimer}) {
+          /delay 1s
+          /goto :SummonWeap_Loop
+        }
+        /echo Pet equipment: ${petLabel} incomplete; could not obtain ${petItems2D[${w},${iCastName}]}.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
       }
+      /call TrueTarget ${petIDArray[${p}]}
+      /if (${Target.ID} != ${petIDArray[${p}]} || !${SpawnCount[id ${petIDArray[${p}]}]} || ${Target.Distance}>19 || !${Target.LineOfSight}) {
+        /echo Pet equipment: ${petLabel} incomplete; pet moved out of reach or is blocked.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
+      }
+      /varset retryWeapTimer 10s
+      :OpenTrade_Loop
+      /if (${Target.ID} != ${petIDArray[${p}]} || !${SpawnCount[id ${petIDArray[${p}]}]} || ${Target.Distance}>19 || !${Target.LineOfSight}) {
+        /echo Pet equipment: ${petLabel} incomplete; lost access to pet during trade.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
+      }
+      /click left target
+      /delay 1s ${Window[GiveWnd].Open}
+      /if (!${Window[GiveWnd].Open}) {
+        /if (${retryWeapTimer} && ${Cursor.ID}) /goto :OpenTrade_Loop
+        /echo Pet equipment: ${petLabel} incomplete; could not open give window.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
+      }
+      /varset retryWeapTimer 10s
+      :WaitAccept_Loop
+      /if (${Target.ID} != ${petIDArray[${p}]} || !${SpawnCount[id ${petIDArray[${p}]}]} || ${Target.Distance}>19 || !${Target.LineOfSight}) {
+        /echo Pet equipment: ${petLabel} incomplete; pet became unavailable before giving item.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
+      }
+      /notify GiveWnd GVW_Give_Button LeftMouseUp
+      /delay 1s !${Window[GiveWnd].Open}
+      /if (${Window[GiveWnd].Open}) {
+        /if (${retryWeapTimer}) /goto :WaitAccept_Loop
+        /echo Pet equipment: ${petLabel} incomplete; give window did not close.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
+      }
+      /delay 2
+      /if (${Cursor.ID}) {
+        /echo Pet equipment: ${petLabel} incomplete; item remains on cursor after giving.
+        /varset allWeapSuccess FALSE
+        /goto :PetWeapons_PetDone
+      }
+    /next w
+    :PetWeapons_PetDone
+    /call petWeapons_Cleanup
+    /if (!${Bool[${Macro.Return}]}) /return
+    /if (${allWeapSuccess}) {
+      /varcalc completedPets ${completedPets}+1
+      /echo Pet equipment: completed ${petLabel}.
+      /if (${autoWeap}) /call WriteToIni "${MacroData_Ini},${Me.CleanName}-${MacroQuest.Server},Auto-Pet Weapons-${Spawn[id ${petIDArray[${p}]}].Master}" "${Spawn[id ${petIDArray[${p}]}].CleanName}" 1
+    } else {
+      /varcalc failedPets ${failedPets}+1
     }
   /next p
+  /bc Pet equipment: ${completedPets} completed, ${failedPets} skipped or incomplete.
 /return
+|----------------------------------------------------------------------------|
+| Cancel a failed pet give and store cursor items without ending E3.
+SUB petWeapons_Cleanup
+  /declare cleanupTimer timer local 5s
+  /if (${Window[TradeWnd].Open}) {
+    /bc Pet equipment stopped: close the player trade window before retrying.
+    /return FALSE
+  }
+  /if (${Window[GiveWnd].Open}) {
+    /notify GiveWnd GVW_Cancel_Button LeftMouseUp
+    /delay 2s !${Window[GiveWnd].Open}
+    /if (${Window[GiveWnd].Open}) {
+      /bc Pet equipment stopped: could not close give window; please cancel it manually.
+      /return FALSE
+    }
+  }
+  :PetWeapons_ClearCursor
+  /if (${Cursor.ID}) {
+    /autoinventory
+    /delay 1s !${Cursor.ID}
+    /if (${Cursor.ID}) {
+      /if (${cleanupTimer}) /goto :PetWeapons_ClearCursor
+      /bc Pet equipment stopped: could not store cursor item; free inventory space and clear the cursor.
+      /return FALSE
+    }
+  }
+/return TRUE
 |----------------------------------------------------------------------------|
 SUB check_SummonItems
 /if (${Debug} || ${Debug_MAG}) /echo |- check_SummonItems ==>

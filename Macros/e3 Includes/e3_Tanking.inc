@@ -77,8 +77,15 @@ SUB peelTank
         /delay 2
       }
       /if (${Me.CombatAbilityReady[Bazu Bellow]}) /doability "Bazu Bellow"
-      /if (${Me.AltAbilityReady[Divine Stun]}) /casting "Divine Stun"
-      /if (${Me.SpellReady[Terror of Discord]}) /casting "Terror of Discord"
+      /if (${Me.Class.ShortName.Equal[PAL]}) {
+        /call peelPaladinStun
+        /if (${Bool[${Macro.Return}]}) /return
+      }
+      /if (${Me.SpellReady[Terror of Discord]}) {
+        /casting "Terror of Discord"
+      } else /if (${Me.SpellReady[Terror of Thule]}) {
+        /casting "Terror of Thule"
+      }
     }
   }
 
@@ -116,8 +123,12 @@ SUB peelTank
             /delay 2
           }
           /if (${Me.CombatAbilityReady[Bazu Bellow]}) /doability "Bazu Bellow"
-          /if (${Me.AltAbilityReady[Divine Stun]}) /casting "Divine Stun"
-          /if (${Me.SpellReady[Terror of Discord]}) /casting "Terror of Discord"
+          /if (${Me.Class.ShortName.Equal[PAL]}) /call peelPaladinStun
+          /if (${Me.SpellReady[Terror of Discord]}) {
+            /casting "Terror of Discord"
+          } else /if (${Me.SpellReady[Terror of Thule]}) {
+            /casting "Terror of Thule"
+          }
           /return
         } else {
           /varset peelTarget 0
@@ -126,6 +137,41 @@ SUB peelTank
     }
   /next t
 /return
+
+| Paladin peel hate/stun selection. Never memorize or cast from the normal assist loop.
+SUB peelPaladinStun
+  /if (!${isPeelTank} || !${Me.Class.ShortName.Equal[PAL]} || !${peelTarget} || ${Target.ID} != ${peelTarget}) /return FALSE
+  /if (${Me.Casting.ID} || ${Cast.Status.Find[C]} || ${Cast.Status.Find[M]}) /return TRUE
+
+  | Keep the existing Divine Stun AA ahead of memorized spells.
+  /if (${Me.AltAbilityReady[Divine Stun]}) {
+    /casting "Divine Stun"
+    /varset ActionTaken TRUE
+    /return TRUE
+  }
+
+  | Highest-level single-target stuns first; skip spells that are not memorized or ready.
+  /declare palPeelSpells[6] string local
+  /declare palPeelIndex int local 0
+  /declare palPeelSpell string local
+  /varset palPeelSpells[1] Ancient: Force of Jeron
+  /varset palPeelSpells[2] Serene Command
+  /varset palPeelSpells[3] Force of Piety
+  /varset palPeelSpells[4] Ancient: Force of Chaos
+  /varset palPeelSpells[5] Quellious' Word of Serenity
+  /varset palPeelSpells[6] Force of Akilae
+
+  /for palPeelIndex 1 to ${palPeelSpells.Size}
+    /varset palPeelSpell ${palPeelSpells[${palPeelIndex}]}
+    /if (${Me.Gem[${palPeelSpell}]} && ${Me.SpellReady[${palPeelSpell}]}) {
+      /if (${Target.ID} == ${peelTarget} && ${Me.CurrentMana} >= ${Spell[${palPeelSpell}].Mana}) {
+        /casting "${palPeelSpell}"
+        /varset ActionTaken TRUE
+        /return TRUE
+      }
+    }
+  /next palPeelIndex
+/return FALSE
 
 #event SetTank "<#1#> Set Tank #2# Puller #3#"
 SUB event_SetTank(line, ChatSender, tankName, pullerName)

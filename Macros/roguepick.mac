@@ -1,0 +1,14 @@
+sub Main 
+/echo Simple Rogue mac loaded.
+
+:Main_Loop
+/call dostuff
+/delay 10
+/goto :Main_Loop 
+/return 
+
+
+sub dostuff
+/if ((${Target.Distance}<15)&&(${Me.AbilityReady[Pick Pockets]})) /doability "Pick Pockets"
+
+/return

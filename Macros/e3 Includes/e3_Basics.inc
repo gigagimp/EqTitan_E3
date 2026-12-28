@@ -1221,6 +1221,61 @@ SUB EVENT_Evacuate(line, ChatSender)
 |----------------------------------------|
 |- Automatically accepts raid invites.	-|
 |----------------------------------------|
+| Raid-chat recovery works without EQBC.
+| Usage: /rs recon now (last server), or /rs eqbc connect IP [PORT].
+#EVENT RaidEQBCReconnect "#1# tells the raid, 'recon now'"
+#EVENT RaidEQBCReconnect "You tell your raid, 'recon now'"
+#EVENT RaidEQBCReconnect "You say to your raid, 'recon now'"
+SUB EVENT_RaidEQBCReconnect
+  /if (!${Bool[${Plugin[MQ2EQBC].Name.Length}]}) /return
+  /if (${EQBC.Connected}) /return
+  /echo Raid recovery: reconnecting to the last EQBC server.
+  /bccmd reconnect
+/RETURN
+
+#EVENT RaidEQBCConnect "#1# tells the raid, 'eqbc connect #2#'"
+#EVENT RaidEQBCConnectSelf "You tell your raid, 'eqbc connect #1#'"
+#EVENT RaidEQBCConnectSelf "You say to your raid, 'eqbc connect #1#'"
+SUB EVENT_RaidEQBCConnect(line, ChatSender, connection)
+  /call RaidEQBCConnect "${connection}"
+/RETURN
+
+SUB EVENT_RaidEQBCConnectSelf(line, connection)
+  /call RaidEQBCConnect "${connection}"
+/RETURN
+
+SUB RaidEQBCConnect(connection)
+  /if (!${Bool[${Plugin[MQ2EQBC].Name.Length}]}) /return
+  /declare serverAddress string local ${connection.Arg[1]}
+  /declare serverPort string local ${connection.Arg[2]}
+  /if (!${serverPort.Length}) /varset serverPort 2112
+  | Accept numeric IPv4 addresses and integer ports only.
+  /if (${connection.Arg[3].Length} || ${serverAddress.Count[.]} != 3) /return
+  /declare addressPart int local
+  /declare characterIndex int local
+  /declare octet string local
+  /for addressPart 1 to 4
+    /varset octet ${serverAddress.Arg[${addressPart},.]}
+    /if (!${octet.Length} || ${octet.Length} > 3) /return
+    /for characterIndex 1 to ${octet.Length}
+      /if (!${Select[${octet.Mid[${characterIndex},1]},0,1,2,3,4,5,6,7,8,9]}) /return
+    /next characterIndex
+    /if (${Int[${octet}]} > 255) /return
+  /next addressPart
+  /if (${serverPort.Length} > 5) /return
+  /for characterIndex 1 to ${serverPort.Length}
+    /if (!${Select[${serverPort.Mid[${characterIndex},1]},0,1,2,3,4,5,6,7,8,9]}) /return
+  /next characterIndex
+  /if (${Int[${serverPort}]} < 1 || ${Int[${serverPort}]} > 65535) /return
+  /echo Raid recovery: connecting to ${serverAddress}:${serverPort}.
+  /if (${EQBC.Connected}) {
+    /bccmd quit
+    /delay 3s !${EQBC.Connected}
+  }
+  /if (${EQBC.Connected}) /return
+  /docommand /bccmd connect ${serverAddress} ${serverPort}
+/RETURN
+
 #EVENT RaidAccept "#*#invites you to join a raid.#*#"
 SUB EVENT_RaidAccept
   /delay 5
@@ -1568,6 +1623,9 @@ Sub basics_Background_Events
   /doevents saveGroup
   /doevents Invite
   /doevents RaidAccept
+  /doevents RaidEQBCReconnect
+  /doevents RaidEQBCConnect
+  /doevents RaidEQBCConnectSelf
   /doevents Evacuate
   /doevents gate
   /doevents ClickYes
@@ -2379,9 +2437,8 @@ SUB check_Food
 |-----------------------------------------------------------|
 SUB check_Forage
 /if (${Debug}) /echo |- check_Forage ==>
-	/declare DebugForage false
-	/if (${DebugForage}) /echo Forage On = ${Select[${Ini[${Character_Ini},Misc,AutoForage]}, On]}
-	/if (!${Defined[ForageOn]}) /declare ForageOn string outer ${Select[${Ini[${Character_Ini},Misc,AutoForage]}, On]}
+	/if (!${Defined[ForageOn]}) /declare ForageOn bool outer ${Select[${Ini[${Character_Ini},Misc,AutoForage]},On]}
+	/if (!${ForageOn} || !${Me.Standing} || ${Me.Moving} || ${Me.Casting.ID} || ${Cursor.ID} || ${Me.FreeInventory} < 2) /return
     /if (${ForageOn} && ${Me.AbilityReady[Forage]} && !${medBreak} && !${Me.CombatState.Equal[DEBUFFED]} && !${Me.Invis} && (${Me.MaxMana} == 0 || ${Me.PctMana} == 100) && ${Me.PctHPs} == 100 && ${Me.PctAggro} < 1 && !${Me.CombatState.Equal[COMBAT]} && !${Assisting}) {   
 		/echo == Foraging ==
 		/doability forage

@@ -1,0 +1,404 @@
+| Hold the room 2 event mobs while the other raids clear their rooms.
+| On the first tank: /mac CrazedHold MAIN SecondTank 80 3
+| Use SOLO instead of SecondTank for one tank. The last argument is the
+| memorized single-target hate spell gem, or 0 to use melee and Taunt only.
+| OFF mode is started by MAIN with two spawn IDs. Stop both with /bc CNRHOLDSTOP.
+| Stage the tanks and healers in room 2 before starting. Tanks do not chase.
+| Optional paladin: /mac CrazedHold MAIN SecondTank 120 3 PaladinName 5
+| Final argument is a memorized single-target hate spell gem, or 0 for AA only.
+
+#event HoldAck "#*#CNRHOLDACK#*#"
+#event PalAck "#*#CNRHOLDPALACK#*#"
+#event HoldStop "#*#CNRHOLDSTOP#*#"
+
+Sub Main
+    /declare mode string outer ""
+    /declare offTank string outer SOLO
+    /declare scanRadius int outer 80
+    /declare hateGem int outer 0
+    /declare palTank string outer SOLO
+    /declare palGem int outer 0
+    /declare palStarted bool outer FALSE
+    /declare palActive bool outer FALSE
+    /declare palAssigned bool outer FALSE
+    /declare palRetry timer outer 0
+    /declare mobs[4] int outer 0
+    /declare mobCount int outer 0
+    /declare liveCount int outer 0
+    /declare slot int outer 1
+    /declare scanIndex int outer 0
+    /declare npcCount int outer 0
+    /declare statusIndex int outer 0
+    /declare checkIndex int outer 0
+    /declare foundID int outer 0
+    /declare duplicate bool outer FALSE
+    /declare currentID int outer 0
+    /declare namedID int outer 0
+    /declare offStarted bool outer FALSE
+    /declare offActive bool outer FALSE
+    /declare assigned bool outer FALSE
+    /declare lastTarget int outer 0
+    /declare reportedTargets[5] int outer 0
+    /declare reportedCount int outer 0
+    /declare reportIndex int outer 0
+    /declare alreadyReported bool outer FALSE
+    /declare lastLiveCount int outer -1
+    /declare announced bool outer FALSE
+    /declare turnTimer timer outer 0
+    /declare retryTimer timer outer 0
+    /declare scanTimer timer outer 0
+    /declare statusTimer timer outer 0
+    /declare bcTimer timer outer 300
+    | Maiden monitoring runs on MAIN only and never changes the tank's target.
+    /declare maidenIDs[8] int outer 0
+    /declare maidenNames[8] string outer
+    /declare maidenBands[8] int outer 0
+    /declare maidenMisses[8] int outer 0
+    /declare maidenSeen[8] bool outer FALSE
+    /declare maidenLost[8] bool outer FALSE
+    /declare maidenCount int outer 0
+    /declare maidenVisible int outer 0
+    /declare maidenCandidate int outer 0
+    /declare maidenIndex int outer 0
+    /declare maidenHP int outer 0
+    /declare maidenBand int outer 0
+    /declare maidenMatches int outer 0
+    /declare maidenTimer timer outer 0
+    /declare maidenWait timer outer 0
+    /declare maidenStarted bool outer FALSE
+    /declare maidenNoAlert bool outer FALSE
+
+    /if (!${Defined[Param0]}) {
+        /echo Usage: /mac CrazedHold MAIN SecondTank 80 3
+        /endmac
+    }
+    /if (!${Zone.ShortName.Equal[hohonora]}) {
+        /echo CrazedHold: Start in Halls of Honor A.
+        /endmac
+    }
+    /varset mode ${Param0}
+    /if (${mode.Equal[MAIN]}) {
+        /if (${Defined[Param1]}) /varset offTank ${Param1}
+        /if (${Defined[Param2]}) /varset scanRadius ${Param2}
+        /if (${Defined[Param3]}) /varset hateGem ${Param3}
+        /if (${Defined[Param4]}) /varset palTank ${Param4}
+        /if (${Defined[Param5]}) /varset palGem ${Param5}
+        /if (${palGem}<0 || ${palGem}>9) /varset palGem 0
+        /if (${palTank.NotEqual[SOLO]} && (${palTank.Equal[${Me.CleanName}]} || ${palTank.Equal[${offTank}]} || ${offTank.Equal[SOLO]})) {
+            /echo CrazedHold: Paladin must be a distinct third tank.
+            /endmac
+        }
+        /if (${offTank.Equal[${Me.CleanName}]}) {
+            /echo CrazedHold: The off tank must be a different character. Use SOLO for one tank.
+            /endmac
+        }
+        /if (${scanRadius}<50 || ${scanRadius}>160) /varset scanRadius 80
+        /if (${hateGem}<0 || ${hateGem}>9) /varset hateGem 0
+    } else /if (${mode.Equal[SCAN]}) {
+        /if (${Defined[Param1]}) /varset scanRadius ${Param1}
+        /if (${scanRadius}<50 || ${scanRadius}>160) /varset scanRadius 80
+        /call ShowNearby
+        /endmac
+    } else /if (${mode.Equal[OFF]}) {
+        /if (!${Defined[Param1]} || !${Defined[Param2]}) /endmac
+        /varset mobs[1] ${Param1}
+        /varset mobs[2] ${Param2}
+        /varset mobCount 2
+        /bc CNRHOLDACK
+    } else /if (${mode.Equal[PAL]}) {
+        /if (${Defined[Param1]}) /varset hateGem ${Param1}
+        /if (${hateGem}<0 || ${hateGem}>9) /varset hateGem 0
+        /varset mobCount 1
+        /bc CNRHOLDPALACK
+    } else {
+        /echo CrazedHold: Use MAIN, SCAN, OFF, or PAL.
+        /endmac
+    }
+
+    /attack off
+    /squelch /stick off
+    /squelch /netfollow off
+    /echo CrazedHold ${mode}: holding only event targets.
+    /bc CrazedHold ${Me.CleanName} ${mode} ready. Scan radius ${scanRadius}.
+
+    :holdLoop
+    /doevents
+    /if (${Me.Dead}) {
+        /bc CrazedHold ${Me.CleanName} is dead. Check room 2.
+        /endmac
+    }
+
+    | Search NPCs first, then inspect their names. This avoids relying on
+    | name, targetable, and LOS filters in the spawn search itself.
+    /if (${mode.Equal[MAIN]} && ${mobCount}<4 && !${scanTimer}) {
+        /varset npcCount ${SpawnCount[npc radius ${scanRadius} zradius 35]}
+        /if (${npcCount}>80) /varset npcCount 80
+        /if (${npcCount}>0) {
+          /for scanIndex 1 to ${npcCount}
+            /varset foundID ${NearestSpawn[${scanIndex},npc radius ${scanRadius} zradius 35].ID}
+            /if (${foundID} && ${Spawn[id ${foundID}].CleanName.Find[a crazed norrathian]} && ${Spawn[id ${foundID}].LineOfSight}) {
+                /varset duplicate FALSE
+                /if (${mobCount}>0) {
+                    /for checkIndex 1 to ${mobCount}
+                        /if (${mobs[${checkIndex}]}==${foundID}) /varset duplicate TRUE
+                    /next checkIndex
+                }
+                /if (!${duplicate} && ${mobCount}<4) {
+                    /varcalc mobCount ${mobCount}+1
+                    /varset mobs[${mobCount}] ${foundID}
+                    /bc CrazedHold ${Me.CleanName}: found add ${mobCount}/4, ID ${foundID}, distance ${Spawn[id ${foundID}].Distance}.
+                }
+            }
+          /next scanIndex
+        }
+        /varset scanTimer 10
+    }
+
+    /if (${mode.Equal[MAIN]} && ${mobCount}<4 && !${statusTimer}) {
+        /echo CrazedHold MAIN ${Me.CleanName}: ${mobCount}/4 adds found within ${scanRadius}.
+        /call ShowNearby
+        /varset statusTimer 150
+    }
+
+    | Start the off tank in standby immediately so it stops following the raid.
+    /if (${mode.Equal[MAIN]} && ${offTank.NotEqual[SOLO]} && !${offActive} && !${retryTimer}) {
+        /if (${NetBots[${offTank}].InZone}) {
+            /bct ${offTank} //mac CrazedHold OFF 0 0
+            /varset offStarted TRUE
+            /varset retryTimer 100
+        }
+    }
+    | Start the optional paladin in standby.
+    /if (${mode.Equal[MAIN]} && ${palTank.NotEqual[SOLO]} && !${palActive} && !${palRetry}) {
+        /if (${NetBots[${palTank}].InZone}) {
+            /bct ${palTank} //mac CrazedHold PAL ${palGem}
+            /varset palStarted TRUE
+            /varset palRetry 100
+        }
+    }
+    /if (${mode.Equal[MAIN]} && ${palActive} && !${palAssigned} && ${mobCount}>=3) {
+        /bct ${palTank} //varset mobs[1] ${mobs[3]}
+        /varset palAssigned TRUE
+        /bc CrazedHold: assigned ID ${mobs[3]} to ${palTank}.
+    }
+    | Transfer the first two IDs once the standby worker has acknowledged.
+    /if (${mode.Equal[MAIN]} && ${offActive} && !${assigned} && ${mobCount}>=2) {
+        /bct ${offTank} //varset mobs[1] ${mobs[1]}
+        /bct ${offTank} //varset mobs[2] ${mobs[2]}
+        /varset assigned TRUE
+        /varset turnTimer 0
+        /bc CrazedHold: assigned IDs ${mobs[1]} and ${mobs[2]} to ${offTank}.
+    }
+
+    /varset liveCount 0
+    /if (${mobCount}>0) {
+        /for checkIndex 1 to ${mobCount}
+            /if (${mobs[${checkIndex}]}>0) {
+                /if (${Spawn[id ${mobs[${checkIndex}]}].Type.Equal[NPC]} && ${Spawn[id ${mobs[${checkIndex}]}].CleanName.Find[a crazed norrathian]}) /varcalc liveCount ${liveCount}+1
+            }
+        /next checkIndex
+    }
+
+    | Watch independently of add discovery, without targeting or moving.
+    /if (${mode.Equal[MAIN]} && !${maidenTimer}) {
+        /call WatchMaidens
+        /if (!${maidenStarted} && (${mobCount}>0 || ${maidenCount}>0)) {
+            /varset maidenStarted TRUE
+            /varset maidenWait 50
+        }
+        /if (${mobCount}>0 && ${maidenCount}==0 && !${maidenWait} && !${maidenNoAlert}) {
+            /bc CrazedHold R2 WARNING: no maidens detected in scan range. Check positioning and range.
+            /varset maidenNoAlert TRUE
+        }
+        /varset maidenTimer 20
+    }
+
+    /if (${mode.Equal[MAIN]} && ${mobCount}==4 && ${lastLiveCount}!=${liveCount}) {
+        /bc CrazedHold: ${liveCount}/4 tracked adds still alive.
+        /varset lastLiveCount ${liveCount}
+    }
+    /if (!${bcTimer}) {
+        /if (${mode.Equal[MAIN]} && ${maidenCount}>0) {
+            /bc CrazedHold ${Me.CleanName} MAIN: ${liveCount} live adds, maidens ${maidenVisible}/${maidenCount} observed in range.
+        } else {
+            /bc CrazedHold ${Me.CleanName} ${mode}: ${liveCount} live of ${mobCount} tracked, target ID ${currentID}.
+        }
+        /varset bcTimer 300
+    }
+
+    | Once the four adds are down, the main tank can hold the room 2 named.
+    /if (${mode.Equal[MAIN]} && ${mobCount}==4 && ${liveCount}==0) {
+        /varset namedID ${NearestSpawn[1,npc targetable radius ${scanRadius} zradius 35 los "Halgoz Rellinic"].ID}
+        /if (!${announced}) {
+            /bc CrazedHold: Room 2 adds down. Checking for Halgoz Rellinic.
+            /varset announced TRUE
+        }
+    }
+
+    | Wait for casts before changing targets. Rotate through assigned live adds.
+    /if (!${Me.Casting.ID} && !${turnTimer}) {
+        /varset currentID 0
+        /if (${namedID} && ${Spawn[id ${namedID}].Type.Equal[NPC]} && ${Spawn[id ${namedID}].CleanName.Equal[Halgoz Rellinic]}) {
+            /varset currentID ${namedID}
+        } else /if (${mobCount}>0) {
+            /for checkIndex 1 to ${mobCount}
+                /if (${slot}>${mobCount}) /varset slot 1
+                /if (!${currentID} && ${slot}>0) {
+                    /if (${mode.Equal[MAIN]} && ${palAssigned} && ${slot}==3) {
+                        | The paladin owns the third add.
+                    } else /if (${mode.Equal[MAIN]} && ${assigned} && ${slot}<=2) {
+                        | The first two belong to the off tank.
+                    } else /if (${mobs[${slot}]}>0) {
+                        /if (${Spawn[id ${mobs[${slot}]}].Type.Equal[NPC]} && ${Spawn[id ${mobs[${slot}]}].CleanName.Find[a crazed norrathian]}) /varset currentID ${mobs[${slot}]}
+                    }
+                }
+                /if (!${currentID}) /varcalc slot ${slot}+1
+            /next checkIndex
+        }
+        /if (${currentID}) {
+            /target id ${currentID}
+            /if (${Target.ID}==${currentID}) {
+                /if (${lastTarget}!=${currentID}) {
+                    /echo CrazedHold ${mode}: targeting ${Target.CleanName} ID ${currentID}, distance ${Target.Distance}.
+                    /varset lastTarget ${currentID}
+                }
+                /varset alreadyReported FALSE
+                /if (${reportedCount}>0) {
+                    /for reportIndex 1 to ${reportedCount}
+                        /if (${reportedTargets[${reportIndex}]}==${currentID}) /varset alreadyReported TRUE
+                    /next reportIndex
+                }
+                /if (!${alreadyReported} && ${reportedCount}<5) {
+                    /varcalc reportedCount ${reportedCount}+1
+                    /varset reportedTargets[${reportedCount}] ${currentID}
+                    /bc CrazedHold ${Me.CleanName}: targeting ${Target.CleanName} ID ${currentID}, distance ${Target.Distance}.
+                }
+                /squelch /face fast id ${currentID}
+                /if (${mode.Equal[PAL]} && ${Me.AltAbilityReady[Divine Stun]} && ${AltAbility[Divine Stun].ID}) {
+                    /alt activate ${AltAbility[Divine Stun].ID}
+                } else /if (${Me.AbilityReady[Taunt]}) /doability Taunt
+                /if (${hateGem}>0) {
+                    /if (${Me.SpellReady[${Me.Gem[${hateGem}].Name}]}) /cast ${hateGem}
+                }
+                /varset turnTimer 30
+                /varcalc slot ${slot}+1
+            }
+        } else {
+            /attack off
+        }
+    }
+    | Keep swinging as a selected mob approaches, between target rotations.
+    /if (${currentID}>0 && ${Target.ID}==${currentID}) {
+        /squelch /face fast id ${currentID}
+        /if (${Target.Distance}<20 && !${Me.Combat}) /attack on
+        /if (${Target.Distance}>=20 && ${Me.Combat}) /attack off
+    }
+    /delay 2
+    /goto :holdLoop
+/return
+
+Sub Event_HoldAck(line)
+    /if (${mode.Equal[MAIN]} && ${offStarted}) {
+        /varset offActive TRUE
+        /echo CrazedHold: Off tank is standing by.
+    }
+/return
+
+Sub Event_PalAck(line)
+    /if (${mode.Equal[MAIN]} && ${palStarted}) {
+        /varset palActive TRUE
+        /echo CrazedHold: Paladin is standing by.
+    }
+/return
+
+Sub WatchMaidens
+    /if (${maidenCount}>0) {
+        /for maidenIndex 1 to ${maidenCount}
+            /varset maidenSeen[${maidenIndex}] FALSE
+        /next maidenIndex
+    }
+    | Some versions use generic maidens, others use the named NPCs.
+    /varset maidenMatches ${SpawnCount[npc radius ${scanRadius} zradius 35 "norrathian maiden"]}
+    /if (${maidenMatches}>8) /varset maidenMatches 8
+    /if (${maidenMatches}>0) {
+        /for maidenIndex 1 to ${maidenMatches}
+            /varset maidenCandidate ${NearestSpawn[${maidenIndex},npc radius ${scanRadius} zradius 35 "norrathian maiden"].ID}
+            /if (${maidenCandidate}) /call MarkMaiden ${maidenCandidate}
+        /next maidenIndex
+    }
+    /varset maidenCandidate ${NearestSpawn[npc radius ${scanRadius} zradius 35 "Ydira Merok"].ID}
+    /if (${maidenCandidate}) /call MarkMaiden ${maidenCandidate}
+    /varset maidenCandidate ${NearestSpawn[npc radius ${scanRadius} zradius 35 "Miranda Climmes"].ID}
+    /if (${maidenCandidate}) /call MarkMaiden ${maidenCandidate}
+
+    /varset maidenVisible 0
+    /if (${maidenCount}>0) {
+        /for maidenIndex 1 to ${maidenCount}
+            /if (${maidenSeen[${maidenIndex}]}) {
+                /varcalc maidenVisible ${maidenVisible}+1
+                /varset maidenMisses[${maidenIndex}] 0
+                /if (${maidenLost[${maidenIndex}]}) {
+                    /bc CrazedHold R2: ${maidenNames[${maidenIndex}]} visible again.
+                    /varset maidenLost[${maidenIndex}] FALSE
+                }
+                /varset maidenHP ${Spawn[id ${maidenIDs[${maidenIndex}]}].PctHPs}
+                /varset maidenBand 0
+                /if (${maidenHP}<=90) /varset maidenBand 1
+                /if (${maidenHP}<=75) /varset maidenBand 2
+                /if (${maidenHP}<=50) /varset maidenBand 3
+                /if (${maidenHP}<=25) /varset maidenBand 4
+                /if (${maidenHP}<=10) /varset maidenBand 5
+                /if (${maidenHP}>=0 && ${maidenHP}<=100 && ${maidenBand}>${maidenBands[${maidenIndex}]}) {
+                    /bc CrazedHold R2 WARNING: ${maidenNames[${maidenIndex}]} reports ${maidenHP}% HP.
+                    /varset maidenBands[${maidenIndex}] ${maidenBand}
+                }
+            } else {
+                /varcalc maidenMisses[${maidenIndex}] ${maidenMisses[${maidenIndex}]}+1
+                /if (${maidenMisses[${maidenIndex}]}>=2 && !${maidenLost[${maidenIndex}]}) {
+                    /bc CrazedHold R2 WARNING: ${maidenNames[${maidenIndex}]} is no longer visible in scan range. Check room 2.
+                    /varset maidenLost[${maidenIndex}] TRUE
+                }
+            }
+        /next maidenIndex
+    }
+/return
+
+Sub MarkMaiden(int candidate)
+    /declare idx int local 0
+    /if (${maidenCount}>0) {
+        /for idx 1 to ${maidenCount}
+            /if (${maidenIDs[${idx}]}==${candidate}) {
+                /varset maidenSeen[${idx}] TRUE
+                /return
+            }
+        /next idx
+    }
+    /if (${maidenCount}>=8) /return
+    /varcalc maidenCount ${maidenCount}+1
+    /varset maidenIDs[${maidenCount}] ${candidate}
+    /varset maidenNames[${maidenCount}] ${Spawn[id ${candidate}].CleanName}
+    /varset maidenSeen[${maidenCount}] TRUE
+    /bc CrazedHold R2: tracking ${maidenNames[${maidenCount}]} ID ${candidate}, reported HP ${Spawn[id ${candidate}].PctHPs}%.
+/return
+
+Sub ShowNearby
+    /declare nearbyCount int local ${SpawnCount[npc radius ${scanRadius} zradius 35]}
+    /declare nearbyIndex int local 0
+    /declare nearbyID int local 0
+    /echo CrazedHold scan: ${Me.CleanName}, radius ${scanRadius}, ${nearbyCount} NPCs nearby.
+    /if (${nearbyCount}>5) /varset nearbyCount 5
+    /if (${nearbyCount}>0) {
+        /for nearbyIndex 1 to ${nearbyCount}
+            /varset nearbyID ${NearestSpawn[${nearbyIndex},npc radius ${scanRadius} zradius 35].ID}
+            /if (${nearbyID}) /echo CrazedHold nearby: ${Spawn[id ${nearbyID}].CleanName} ID ${nearbyID} distance ${Spawn[id ${nearbyID}].Distance} LOS ${Spawn[id ${nearbyID}].LineOfSight}.
+        /next nearbyIndex
+    }
+/return
+
+Sub Event_HoldStop(line)
+    /attack off
+    /squelch /stick off
+    /bc CrazedHold ${Me.CleanName}: stopping hold and returning to E3.
+    /echo CrazedHold: Returning to E3.
+    /mac e3
+/return

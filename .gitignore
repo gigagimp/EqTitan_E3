@@ -1,0 +1,74 @@
+# Runtime credentials and user settings (never force-add)
+/MQ2AutoLogin.ini
+/MQ2EQBC.ini
+/MacroQuest.ini
+/EQTitan_*.ini
+/*_PEQTGC.ini
+/Macros/e3 Bot Inis/*
+!/Macros/e3 Bot Inis/.gitkeep
+/Macros/e3 Macro Inis/*.ini
+/Macros/Loot.ini
+/Macros/NULL.ini
+/Logs/
+/backups/
+/outputs/
+/Configs/GameParse/
+/Macros/tony_files/
+/eqclients*.ps1
+/Login*.bat
+/MQ2LinkDB.txt
+/items.txt
+/locations.txt
+*.log
+*.bak
+*.zip
+*.dmp
+*.reg
+*.disabled
+*.user
+*.local
+*.tmp
+
+/MQ2AutoAcceptTrades.ini
+/MQ2ChatWnd.ini
+/MQ2CpuLoad.ini
+/MQ2DPSAdv.ini
+/mq2fps.ini
+/MQ2HUD.ini
+/MQ2LinkDB.ini
+/MQ2Map.ini
+/MQ2MapLite.ini
+/MQ2MoveUtils.ini
+/MQ2Events*.ini
+/Macros/*.ini
+!/Macros/ArmorDyePalette.ini
+/Logs/
+!/Defaults/**
+
+## Ignore newly generated root-level configs and launchers by default
+/*.ini
+!/MacroQuest_default.ini
+/*.ps1
+!/Initialize-E3.ps1
+/*.bat
+*.chw
+
+# Generic class examples only
+!/Macros/e3 Bot Inis/Samples/
+/Macros/e3 Bot Inis/Samples/*
+!/Macros/e3 Bot Inis/Samples/Bard Sample.ini
+!/Macros/e3 Bot Inis/Samples/Beastlord Sample.ini
+!/Macros/e3 Bot Inis/Samples/Berserker Sample.ini
+!/Macros/e3 Bot Inis/Samples/Cleric Sample.ini
+!/Macros/e3 Bot Inis/Samples/Druid Sample.ini
+!/Macros/e3 Bot Inis/Samples/Enchanter Sample.ini
+!/Macros/e3 Bot Inis/Samples/Magician Sample.ini
+!/Macros/e3 Bot Inis/Samples/Monk Sample.ini
+!/Macros/e3 Bot Inis/Samples/Necromancer Sample.ini
+!/Macros/e3 Bot Inis/Samples/Paladin Sample.ini
+!/Macros/e3 Bot Inis/Samples/Ranger Sample.ini
+!/Macros/e3 Bot Inis/Samples/Rogue Sample.ini
+!/Macros/e3 Bot Inis/Samples/Shadowknight Sample.ini
+!/Macros/e3 Bot Inis/Samples/Shaman Sample.ini
+!/Macros/e3 Bot Inis/Samples/Warrior Sample.ini
+!/Macros/e3 Bot Inis/Samples/Wizard Sample.ini

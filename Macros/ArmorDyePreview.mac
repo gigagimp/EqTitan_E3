@@ -1,0 +1,137 @@
+| Prepare armor dye colors through each slot picker. Never clicks Save Dye.
+| Running this macro replaces E3. Restart E3 manually after saving/cancelling.
+| Palette: ArmorDyePalette.ini in the same Macros directory.
+| Usage: /mac ArmorDyePreview
+
+Sub Main
+    /if (${MacroQuest.GameState.NotEqual[INGAME]}) {
+        /echo ArmorDyePreview: enter the game before running this macro.
+        /return
+    }
+    /if (${Window[ColorPickerWnd].Open}) {
+        /echo ArmorDyePreview: close the existing color picker, then run again.
+        /return
+    }
+    /if (!${Window[BodyTintWnd].Open}) /bodytint
+    /delay 3s ${Window[BodyTintWnd].Open}
+    /if (!${Window[BodyTintWnd].Open}) {
+        /echo ArmorDyePreview: could not open Armor Dye. No dye was saved.
+        /return
+    }
+
+    /declare slotIndex int local
+    /declare preparedSlots int local 0
+    /declare skippedHelmet bool local FALSE
+    /declare slotNames[7] string local
+    /declare slotButtons[7] string local
+    /varset slotNames[1] Head
+    /varset slotNames[2] Chest
+    /varset slotNames[3] Arms
+    /varset slotNames[4] Wrists
+    /varset slotNames[5] Hands
+    /varset slotNames[6] Legs
+    /varset slotNames[7] Boots
+    /varset slotButtons[1] TINT_HeadBtn
+    /varset slotButtons[2] TINT_ChestBtn
+    /varset slotButtons[3] TINT_ArmsBtn
+    /varset slotButtons[4] TINT_ForeArmBtn
+    /varset slotButtons[5] TINT_HandsBtn
+    /varset slotButtons[6] TINT_LegsBtn
+    /varset slotButtons[7] TINT_FeetBtn
+
+    | Check the palette and required controls. Head may be unavailable.
+    /for slotIndex 1 to 7
+        /if (${slotNames[${slotIndex}].NotEqual[Head]} && !${Bool[${Window[BodyTintWnd].Child[${slotButtons[${slotIndex}]}]}]}) {
+            /echo ArmorDyePreview: missing control ${slotButtons[${slotIndex}]}. No dye was saved.
+            /return
+        }
+        /call ReadColor "${slotNames[${slotIndex}]}"
+        /if (${Macro.Return.Equal[FALSE]}) /return
+    /next slotIndex
+
+    /for slotIndex 1 to 7
+        /call PaintSlot "${slotNames[${slotIndex}]}" "${slotButtons[${slotIndex}]}"
+        /if (${Macro.Return.Equal[SKIPPED]}) {
+            /varset skippedHelmet TRUE
+            /echo ArmorDyePreview: Helmet was not dyed - its dye preview is unavailable. Continuing with other slots.
+        } else /if (${Macro.Return.Equal[TRUE]}) {
+            /varcalc preparedSlots ${preparedSlots}+1
+        }
+        /if (${Macro.Return.Equal[FALSE]}) {
+            /echo ArmorDyePreview: stopped. Some preview slots may be changed, but NO dye was saved.
+            /echo Close/cancel Armor Dye without saving if the preview is incomplete.
+            /return
+        }
+    /next slotIndex
+
+    /echo ArmorDyePreview: ${preparedSlots} slot previews prepared. Dark armor 25/25/25; teal boots 0/240/240.
+    /if (${skippedHelmet}) /echo ArmorDyePreview: Helmet skipped; all other slots were processed.
+    /echo Inspect the prepared slots and reagent count. Click Save Dye yourself when satisfied.
+    /echo This macro did NOT spend dyes. Restart E3 after you save or cancel: /mac e3
+/return
+
+Sub ReadColor(string slotName)
+    /declare componentIndex int local
+    /declare componentNames[3] string local
+    /declare componentValue string local
+    /varset componentNames[1] Red
+    /varset componentNames[2] Green
+    /varset componentNames[3] Blue
+    /for componentIndex 1 to 3
+        /varset componentValue ${Ini[ArmorDyePalette.ini,${slotName},${componentNames[${componentIndex}]},MISSING]}
+        /if (${componentValue.Equal[MISSING]} || !${componentValue.Length}) {
+            /echo ArmorDyePreview: missing ${slotName}/${componentNames[${componentIndex}]} in ArmorDyePalette.ini.
+            /return FALSE
+        }
+        /if (${componentValue.NotEqual[${Int[${componentValue}]}]}) {
+            /echo ArmorDyePreview: ${slotName}/${componentNames[${componentIndex}]} must be a whole number.
+            /return FALSE
+        }
+        /if (${Int[${componentValue}]} < 0 || ${Int[${componentValue}]} > 255) {
+            /echo ArmorDyePreview: ${slotName}/${componentNames[${componentIndex}]} must be 0 through 255.
+            /return FALSE
+        }
+    /next componentIndex
+/return TRUE
+
+Sub PaintSlot(string slotName, string slotButton)
+    /declare redValue int local ${Ini[ArmorDyePalette.ini,${slotName},Red]}
+    /declare greenValue int local ${Ini[ArmorDyePalette.ini,${slotName},Green]}
+    /declare blueValue int local ${Ini[ArmorDyePalette.ini,${slotName},Blue]}
+    /if (!${Window[BodyTintWnd].Open}) /return FALSE
+    /if (${Window[ColorPickerWnd].Open}) /return FALSE
+    /if (!${Bool[${Window[BodyTintWnd].Child[${slotButton}]}]}) {
+        /if (${slotName.Equal[Head]}) /return SKIPPED
+        /return FALSE
+    }
+    /if (!${Window[BodyTintWnd].Child[${slotButton}].Enabled}) {
+        /if (${slotName.Equal[Head]}) /return SKIPPED
+        /echo ArmorDyePreview: dye control is disabled for ${slotName}.
+        /return FALSE
+    }
+    | Each armor slot opens its own picker. Accept commits that slot's preview.
+    /notify BodyTintWnd ${slotButton} leftmouseup
+    /delay 3s ${Window[ColorPickerWnd].Open}
+    /if (!${Window[ColorPickerWnd].Open}) {
+        /if (${slotName.Equal[Head]} && ${Window[BodyTintWnd].Open}) /return SKIPPED
+        /echo ArmorDyePreview: color picker did not open for ${slotName}.
+        /return FALSE
+    }
+    /if (!${Bool[${Window[ColorPickerWnd].Child[CPW_RedSlider]}]} || !${Bool[${Window[ColorPickerWnd].Child[CPW_GreenSlider]}]} || !${Bool[${Window[ColorPickerWnd].Child[CPW_BlueSlider]}]} || !${Bool[${Window[ColorPickerWnd].Child[CPW_Accept_Button]}]}) {
+        /echo ArmorDyePreview: expected color picker controls were not found.
+        /return FALSE
+    }
+    /notify ColorPickerWnd CPW_RedSlider newvalue ${redValue}
+    /notify ColorPickerWnd CPW_GreenSlider newvalue ${greenValue}
+    /notify ColorPickerWnd CPW_BlueSlider newvalue ${blueValue}
+    /delay 5
+    /if (${Window[ColorPickerWnd].Child[CPW_RedSliderInput].Text.NotEqual[${redValue}]} || ${Window[ColorPickerWnd].Child[CPW_GreenSliderInput].Text.NotEqual[${greenValue}]} || ${Window[ColorPickerWnd].Child[CPW_BlueSliderInput].Text.NotEqual[${blueValue}]}) {
+        /echo ArmorDyePreview: RGB values did not match for ${slotName}; inspect the color picker.
+        /return FALSE
+    }
+    /notify ColorPickerWnd CPW_Accept_Button leftmouseup
+    /delay 2s !${Window[ColorPickerWnd].Open}
+    /if (${Window[ColorPickerWnd].Open} || !${Window[BodyTintWnd].Open}) /return FALSE
+    /delay 3
+    /echo ArmorDyePreview: ${slotName} preview ${redValue}/${greenValue}/${blueValue}.
+/return TRUE
