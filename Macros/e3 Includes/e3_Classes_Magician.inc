@@ -224,7 +224,7 @@ SUB petWeapons_Cleanup
   }
 /return TRUE
 |----------------------------------------------------------------------------|
-SUB check_SummonItems
+SUB check_MagicianSummonItems
 /if (${Debug} || ${Debug_MAG}) /echo |- check_SummonItems ==>
 /if (!${Me.CombatState.Equal[COMBAT]}) {
   /if (${summonMoltenOrb}) {

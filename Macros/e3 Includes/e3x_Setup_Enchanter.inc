@@ -7,6 +7,7 @@
 | -- Contains includes of the original e3							 -|
 | -- Fritten by Killians of PEQ									 	 -|
 
+#include e3 Includes\e3_SharedMez.inc
 #include e3 Includes\e3_Background.inc
 #include e3 Includes\e3_Buy.inc
 #include e3 Includes\e3_Combine.inc

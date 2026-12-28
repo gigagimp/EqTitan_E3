@@ -507,9 +507,21 @@ SUB EVENT_LoadSpells(line, ChatSender)
 |- Use, /bc Check buff Name.	                          -|
 |--------------------------------------------------------|
 #EVENT CheckBuffs "<#1#> Check buff #2#"
+| E3X reporting ideas (Smaht), adapted for E3 7.0 validation and event dispatch.
+#EVENT CheckBuffs "<#1#> Check for buff: #2#"
+#EVENT CheckBuffs "<#1#> Check for debuff: #2#"
 SUB EVENT_CheckBuffs(line, ChatSender, eventParams)
 /if (${Debug} || ${Debug_Basics}) /echo |- EVENT_CheckBuffs ==>
   /if (!${checkEventArgs[${ChatSender},${line},UZ,${eventParams}]}) /return
+  /if (!${c_eventArgData.Length} || ${c_eventArgData.Equal[NULL]}) /return
+  /if (${line.Find[Check for buff:]}) {
+    /if (!${Me.Buff[${c_eventArgData}].ID} && !${Me.Song[${c_eventArgData}].ID}) /docommand ${ChatToggle} Missing buff [${c_eventArgData}].
+    /return
+  }
+  /if (${line.Find[Check for debuff:]}) {
+    /if (${Me.Buff[${c_eventArgData}].ID} || ${Me.Song[${c_eventArgData}].ID}) /docommand ${ChatToggle} Has debuff [${c_eventArgData}].
+    /return
+  }
   /if (${Bool[${Me.Buff[${c_eventArgData}]}]}) {
       /docommand ${ChatToggle} ${Me.Buff[${c_eventArgData}].Duration.TotalSeconds} seconds left on [${c_eventArgData}].
   }
@@ -1053,6 +1065,8 @@ SUB check_MedBreak
     /varset medBreak_Hold FALSE
 	/if (${Ini[${Character_Ini},Assist Settings,Assist Type (Melee/Ranged/Off)].Length}) /call iniToVarV "${Character_Ini},Assist Settings,Assist Type (Melee/Ranged/Off)" AssistType string outer
     /if (${Me.Sitting}) /stand
+    | Do not fall through to the sitting branch after ending med break in combat.
+    /return
 	}
 	/if (!${Me.Feigning}) {
 		/if (!${medbreak_Popup_Timer}) {

@@ -24,12 +24,32 @@ SUB Main(modeSelect)
 	}
   /declare i int local
 
+  | Experimental A/B scheduler. Normal /mac e3 does not enable either lab mode.
+  /declare labBench bool outer FALSE
+  /declare labOptimized bool outer FALSE
+  /declare labTributeTimer timer outer 0
+  /declare labExchangeTimer timer outer 0
+  /declare labReportTimer timer outer 100
+  /declare labLastReport int outer ${Macro.RunTime}
+  /declare labLoops int outer 0
+  /declare labTributeCalls int outer 0
+  /declare labExchangeCalls int outer 0
+  /if (${Select[${modeSelect},LabBaseline,LabOptimized]}) /varset labBench TRUE
+  /if (${modeSelect.Equal[LabOptimized]}) /varset labOptimized TRUE
+  /if (${labBench}) /echo [E3LAB] mode=${modeSelect}; reporting every 10 seconds when the main loop is responsive.
+
 :MainLoop
 /if (${Debug}) /echo |- MainLoop ==>
 		/varset ActionTaken FALSE
 		/call check_Active
 		/call check_Idle
-    /call check_autoTribute
+    /if (${labBench}) /varcalc labLoops ${labLoops}+1
+    /if (!${labOptimized} || !${labTributeTimer}) {
+      /if (${labBench}) /varcalc labTributeCalls ${labTributeCalls}+1
+      /call check_autoTribute
+      | Tribute is not reaction-critical; poll at most once per second in the optimized test.
+      /if (${labOptimized}) /varset labTributeTimer 10
+    }
     /if (${currentZone} != ${Zone.ID})  /call check_Zone
     /if (${Following} && !${Assisting}) /call check_Follow
 
@@ -47,7 +67,14 @@ SUB Main(modeSelect)
 			/if (!${ActionTaken}) /next i
 
       /if (${Me.CombatState.NotEqual[COMBAT]}) {
-        /if ((!${Me.Casting.ID} || ${Me.Class.ShortName.Equal[BRD]}) && !${use_TargetAE}) /call completePendingExchange
+        /if ((!${Me.Casting.ID} || ${Me.Class.ShortName.Equal[BRD]}) && !${use_TargetAE}) {
+          /if (!${labOptimized} || !${labExchangeTimer}) {
+            /if (${labBench}) /varcalc labExchangeCalls ${labExchangeCalls}+1
+            /call completePendingExchange
+            | Keep durable pending exchanges; bound idle INI polling to five times/sec.
+            /if (${labOptimized}) /varset labExchangeTimer 2
+          }
+        }
         /if (!${Me.Moving} && !${Following} && !${Me.Casting.ID}) {
           /if ((${Me.PctMana} < ${autoMedPctMana} && ${Me.MaxMana} > 1 && ${autoMedChar}) || (${Me.PctEndurance} < ${autoMedPctMana} && ${autoMedChar})) {
             /varset medBreak TRUE
@@ -70,8 +97,20 @@ SUB Main(modeSelect)
 	/echo <== MainLoop -|
 	/delay 5
 }
-/goto :MainLoop	
+/if (${labBench} && !${labReportTimer}) /call E3Lab_Report
+/goto :MainLoop
 /RETURN
+
+SUB E3Lab_Report
+  /declare labLine string local [E3LAB] optimized=${labOptimized} character=${Me.CleanName} class=${Me.Class.ShortName} elapsed=${Math.Calc[${Macro.RunTime}-${labLastReport}].Int}s loops=${labLoops} tribute=${labTributeCalls} exchange=${labExchangeCalls}
+  /echo ${labLine}
+  /mqlog ${labLine}
+  /varset labLastReport ${Macro.RunTime}
+  /varset labLoops 0
+  /varset labTributeCalls 0
+  /varset labExchangeCalls 0
+  /varset labReportTimer 100
+/return
 
 |----------------------------------------------------------------------------------------------------------------|
 |- Background events and functions that are checked even while casting or otherwise considered active.		   		-|

@@ -555,7 +555,7 @@ SUB give_PetsHammer(autoWeap)
   /next p
 /return
 |----------------------------------------------------------------------------|
-SUB check_SummonItems
+SUB check_ClericSummonItems
 /if (${Debug} || ${Debug_CLR}) /echo |- check_SummonItems ==>
 /if (!${Me.CombatState.Equal[COMBAT]}) {
   /if (${summonMoltenOrb}) {

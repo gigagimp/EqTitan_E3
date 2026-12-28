@@ -1,6 +1,8 @@
 |--------------------------------------------------------------------|
 |- Contains setup functions for e3.mac								              -|
 |--------------------------------------------------------------------|
+#include e3 Includes\e3_SharedMez.inc
+#include e3 Includes\e3_SharedSummon.inc
 #include e3 Includes\e3_Alerts.inc
 #include e3 Includes\e3_Assists.inc
 #include e3 Includes\e3_Background.inc
@@ -120,7 +122,9 @@ SUB e3_Setup(modeSelect)
      |/g ${macroSetups[${i}]} ${Time} eND
 	/next i
   |Set Turbo per class based on configuration
-  /if (${${IniMode}[${advSettings_Ini},Turbo,${Me.Class.ShortName}].Length}) /declare classTurbo int outer ${${IniMode}[${advSettings_Ini},Turbo,${Me.Class.ShortName}]}
+  /declare classTurbo int outer 100
+  /if (${${IniMode}[${advSettings_Ini},Turbo,${Me.Class.ShortName}].Length}) /varset classTurbo ${${IniMode}[${advSettings_Ini},Turbo,${Me.Class.ShortName}]}
+  /if (${classTurbo} < 1) /varset classTurbo 100
   /squelch /turbo ${classTurbo}
 
 	/echo e3 loaded - Turbo ${classTurbo}
